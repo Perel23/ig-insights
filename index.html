@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>סטטיסטיקות אינסטגרם — ניתוח ZIP פרטי בדפדפן</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Heebo', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .ig-gradient {
+      background: linear-gradient(135deg, #833ab4 0%, #fd1d1d 50%, #fcb045 100%);
+    }
+    .ig-text-gradient {
+      background: linear-gradient(135deg, #833ab4 0%, #e1306c 55%, #f77737 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .drop-active {
+      border-color: #e1306c !important;
+      background-color: #fdf2f8 !important;
+      transform: scale(1.01);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Top Navbar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl ig-gradient flex items-center justify-center text-white shadow-sm shrink-0">
+          <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight">IG Insights Local</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">ניתוח קובץ ZIP של אינסטגרם ישירות בדפדפן — 100% פרטי</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btnDemo" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+          <i data-lucide="sparkles" class="w-4 h-4 text-pink-600"></i>
+          <span>נתוני דוגמה</span>
+        </button>
+        <label for="fileInputTop" class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg ig-gradient text-white shadow-sm hover:opacity-95 transition">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>העלאת ZIP</span>
+        </label>
+        <input id="fileInputTop" type="file" accept=".zip,.json" multiple class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- Upload / Landing View -->
+    <section id="uploadSection" class="space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-10 text-center">
+        <div class="max-w-xl mx-auto space-y-4">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>הקבצים נשארים אצלך במכשיר בלבד — ללא שרת וללא סיסמה</span>
+          </div>
+
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">
+            גרור לכאן את קובץ ה-<span class="ig-text-gradient">ZIP של אינסטגרם</span>
+          </h2>
+          <p class="text-sm sm:text-base text-slate-600">
+            האפליקציה מחלצת אוטומטית את התיקיות שבתוך ה-ZIP ומציגה מי לא עוקב אחריך בחזרה, מי עוקב אחריך ואתה לא אחריו, ניתוח התכתבויות (DMs), לייקים, שמירות ועוד.
+          </p>
+
+          <!-- Dropzone -->
+          <div id="dropZone" class="mt-6 border-2 border-dashed border-slate-300 rounded-2xl p-8 sm:p-10 bg-slate-50/70 hover:bg-slate-50 transition cursor-pointer">
+            <div class="flex flex-col items-center gap-3">
+              <div class="w-14 h-14 rounded-2xl bg-pink-50 text-pink-600 flex items-center justify-center">
+                <i data-lucide="file-archive" class="w-7 h-7"></i>
+              </div>
+              <div class="text-sm sm:text-base font-semibold text-slate-800">
+                גרור לכאן קובץ <code class="px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-800 font-mono text-xs">.zip</code> או לחץ לבחירה מהמחשב
+              </div>
+              <p class="text-xs text-slate-500">אפשר גם להעלות קבצי <code class="font-mono">.json</code> בודדים (כמו followers_1.json ו-following.json)</p>
+              <div class="flex flex-wrap items-center justify-center gap-3 mt-2">
+                <label for="fileInputMain" class="cursor-pointer px-5 py-2.5 rounded-xl ig-gradient text-white font-semibold text-sm shadow-sm hover:opacity-95 transition">
+                  בחר קובץ ZIP
+                </label>
+                <button id="btnDemoHero" type="button" class="px-5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-100 transition">
+                  הצג דמו אינטראקטיבי
+                </button>
+              </div>
+              <input id="fileInputMain" type="file" accept=".zip,.json" multiple class="hidden" />
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div id="loadingBox" class="hidden mt-4 text-right bg-slate-50 border border-slate-200 rounded-xl p-4">
+            <div class="flex items-center justify-between text-xs font-semibold text-slate-700 mb-2">
+              <span id="loadingText">פותח ארכיון ZIP...</span>
+              <span id="loadingPct">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div id="loadingBar" class="h-full ig-gradient transition-all duration-200" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- How to export accordion -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <button id="toggleGuideBtn" type="button" class="w-full px-6 py-4 flex items-center justify-between text-right hover:bg-slate-50 transition">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="help-circle" class="w-5 h-5 text-pink-600"></i>
+            <span class="font-bold text-slate-800 text-sm sm:text-base">איך מורידים את קובץ ה-ZIP מאינסטגרם? (מדריך קצר)</span>
+          </div>
+          <i id="guideChevron" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform"></i>
+        </button>
+        <div id="guideContent" class="hidden px-6 pb-5 pt-1 text-sm text-slate-600 space-y-2 border-t border-slate-100">
+          <ol class="list-decimal list-inside space-y-1.5 leading-relaxed">
+            <li>היכנס לאינסטגרם -&gt; <strong>הגדרות ופרטיות</strong> -&gt; <strong>מרכז החשבונות (Accounts Center)</strong>.</li>
+            <li>בחר <strong>המידע וההרשאות שלך</strong> -&gt; <strong>ייצוא המידע שלך (Export / Download your information)</strong>.</li>
+            <li>לחץ <strong>צור ייצוא</strong>, בחר את חשבון האינסטגרם שלך, ואז <strong>ייצוא למכשיר (Export to device)</strong>.</li>
+            <li>הגדר <strong>טווח תאריכים: כל הזמן (All time)</strong> ובחר <strong>פורמט: JSON</strong> (חשוב! לא HTML).</li>
+            <li>כדי שהקובץ יהיה מוכן מהר (לפעמים תוך דקות), אפשר לסמן רק את <strong>עוקבים ונעקבים</strong>, <strong>הודעות</strong> ו<strong>פעילות</strong> ללא מדיה.</li>
+            <li>כשהמייל מאינסטגרם מגיע, הורד את ה-ZIP וגרור אותו לכאן כמו שהוא בלי לחלץ.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dashboard View (Hidden until data loaded) -->
+    <section id="dashboardSection" class="hidden space-y-6">
+
+      <!-- Status & Snapshot Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span id="dataSourceBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-pink-50 text-pink-700 border border-pink-200">
+            <i data-lucide="database" class="w-3.5 h-3.5"></i>
+            <span id="dataSourceLabel">קובץ ZIP</span>
+          </span>
+          <span id="loadedSummaryText" class="text-xs sm:text-sm text-slate-600"></span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnSaveSnapshot" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+            <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+            <span>שמור תמונת מצב להשוואה עתידית</span>
+          </button>
+          <button id="btnClearSnapshot" type="button" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>מחק השוואה שמורה</span>
+          </button>
+          <button id="btnResetView" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50 transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>טען קובץ אחר</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Snapshot Diff Banner -->
+      <div id="diffBanner" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2 text-amber-900 font-bold text-sm">
+            <i data-lucide="git-compare" class="w-4 h-4"></i>
+            <span id="diffBannerTitle">השוואה לתמונת מצב קודמת</span>
+          </div>
+          <span id="diffBannerDate" class="text-xs text-amber-700"></span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+          <div class="bg-white/80 rounded-xl p-3 border border-amber-100">
+            <div class="font-bold text-rose-700 mb-1">הפסיקו לעקוב אחריך (<span id="diffLostCount">0</span>):</div>
+            <div id="diffLostList" class="text-slate-700 flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="bg-white/80 rounded-xl p-3 border border-amber-100">
+            <div class="font-bold text-emerald-700 mb-1">עוקבים חדשים (<span id="diffGainedCount">0</span>):</div>
+            <div id="diffGainedList" class="text-slate-700 flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Navigation Tabs -->
+      <nav class="flex items-center gap-2 overflow-x-auto pb-1">
+        <button data-tab="followers" class="main-tab px-4 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition flex items-center gap-2 bg-slate-900 text-white shadow-sm">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          <span>עוקבים ונעקבים</span>
+        </button>
+        <button data-tab="messages" class="main-tab px-4 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition flex items-center gap-2 bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
+          <i data-lucide="message-circle" class="w-4 h-4"></i>
+          <span>ניתוח הודעות (DMs)</span>
+        </button>
+        <button data-tab="activity" class="main-tab px-4 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition flex items-center gap-2 bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
+          <i data-lucide="heart" class="w-4 h-4"></i>
+          <span>לייקים, שמירות ופעילות</span>
+        </button>
+      </nav>
+
+      <!-- TAB 1: FOLLOWERS -->
+      <div id="tab-followers" class="tab-panel space-y-6">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">עוקבים (Followers)</div>
+            <div id="kpiFollowers" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">נעקבים (Following)</div>
+            <div id="kpiFollowing" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+          </div>
+          <div class="bg-rose-50/70 rounded-2xl border border-rose-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-rose-700">לא עוקבים בחזרה</div>
+            <div id="kpiNotFollowingBack" class="text-2xl font-extrabold text-rose-700 mt-1">0</div>
+          </div>
+          <div class="bg-indigo-50/70 rounded-2xl border border-indigo-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-indigo-700">עוקבים שאני לא אחריהם</div>
+            <div id="kpiFans" class="text-2xl font-extrabold text-indigo-700 mt-1">0</div>
+          </div>
+          <div class="bg-emerald-50/70 rounded-2xl border border-emerald-200 p-4 shadow-sm col-span-2 lg:col-span-1">
+            <div class="text-xs font-semibold text-emerald-700">עוקבים הדדיים</div>
+            <div id="kpiMutuals" class="text-2xl font-extrabold text-emerald-700 mt-1">0</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-4 sm:px-6 pt-4 border-b border-slate-200 flex items-center gap-2 overflow-x-auto">
+            <button data-sublist="notFollowingBack" class="sublist-btn px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-pink-600 text-pink-700 whitespace-nowrap">
+              לא עוקבים בחזרה (<span id="badgeNotFollowingBack">0</span>)
+            </button>
+            <button data-sublist="fans" class="sublist-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+              עוקבים שאני לא אחריהם (<span id="badgeFans">0</span>)
+            </button>
+            <button data-sublist="mutuals" class="sublist-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+              עוקבים הדדיים (<span id="badgeMutuals">0</span>)
+            </button>
+            <button data-sublist="pending" class="sublist-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+              בקשות ממתינות (<span id="badgePending">0</span>)
+            </button>
+            <button data-sublist="unfollowed" class="sublist-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+              הסרת מעקב לאחרונה (<span id="badgeUnfollowed">0</span>)
+            </button>
+            <button data-sublist="closeFriends" class="sublist-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+              חברים קרובים (<span id="badgeCloseFriends">0</span>)
+            </button>
+            <button data-sublist="blocked" class="sublist-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+              חסומים (<span id="badgeBlocked">0</span>)
+            </button>
+          </div>
+
+          <div class="p-4 sm:px-6 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="relative flex-1 min-w-[200px] max-w-sm">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+              <input id="followerSearch" type="text" placeholder="חיפוש לפי שם משתמש..." class="w-full pr-9 pl-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500" />
+            </div>
+
+            <div class="flex items-center gap-2">
+              <select id="followerSort" class="px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500">
+                <option value="newest">מהחדש לישן</option>
+                <option value="oldest">מהישן לחדש</option>
+                <option value="az">א-ב (A-Z)</option>
+                <option value="za">ת-א (Z-A)</option>
+              </select>
+
+              <button id="btnExportCsv" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>ייצוא CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto max-h-[520px] overflow-y-auto">
+            <table class="w-full text-right border-collapse">
+              <thead class="bg-slate-50 sticky top-0 z-10 text-xs font-bold text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th class="py-3 px-4 sm:px-6 w-12">#</th>
+                  <th class="py-3 px-4">שם משתמש</th>
+                  <th class="py-3 px-4">תאריך</th>
+                  <th class="py-3 px-4 sm:px-6 text-left">קישור לפרופיל</th>
+                </tr>
+              </thead>
+              <tbody id="followersTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="followersEmptyState" class="hidden p-10 text-center text-sm text-slate-500">
+            לא נמצאו חשבונות בקטגוריה זו.
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: MESSAGES (DMs) -->
+      <div id="tab-messages" class="tab-panel hidden space-y-6">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">שיחות שנמצאו</div>
+            <div id="kpiThreads" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">סה"כ הודעות</div>
+            <div id="kpiTotalMessages" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">נשלחו על ידך</div>
+            <div id="kpiSentByMe" class="text-2xl font-extrabold text-pink-600 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">השיחה הפעילה ביותר</div>
+            <div id="kpiTopChat" class="text-base sm:text-lg font-extrabold text-slate-900 mt-1 truncate">-</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">10 השיחות הפעילות ביותר</h3>
+            <div class="relative h-72">
+              <canvas id="chartTopChats"></canvas>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">שעות הפעילות שלך בהודעות</h3>
+            <div class="relative h-72">
+              <canvas id="chartMessageHours"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 sm:px-6 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-sm font-bold text-slate-800">כל השיחות</h3>
+            <div class="relative w-full sm:w-64">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+              <input id="chatSearch" type="text" placeholder="חיפוש שיחה..." class="w-full pr-9 pl-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500" />
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
+            <table class="w-full text-right border-collapse">
+              <thead class="bg-slate-50 sticky top-0 z-10 text-xs font-bold text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th class="py-3 px-4 sm:px-6">שיחה</th>
+                  <th class="py-3 px-4">סה"כ הודעות</th>
+                  <th class="py-3 px-4">הודעות שלך</th>
+                  <th class="py-3 px-4 sm:px-6">הודעה אחרונה</th>
+                </tr>
+              </thead>
+              <tbody id="chatsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="chatsEmptyState" class="hidden p-10 text-center text-sm text-slate-500">
+            לא נמצאו קבצי הודעות ב-ZIP (ודא שסימנת "Messages" בעת הייצוא).
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: ACTIVITY -->
+      <div id="tab-activity" class="tab-panel hidden space-y-6">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">לייקים שנתת</div>
+            <div id="kpiLikes" class="text-2xl font-extrabold text-rose-600 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">פוסטים ששמרת</div>
+            <div id="kpiSaved" class="text-2xl font-extrabold text-amber-600 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">תגובות שכתבת</div>
+            <div id="kpiComments" class="text-2xl font-extrabold text-indigo-600 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-medium text-slate-500">חיפושים אחרונים</div>
+            <div id="kpiSearches" class="text-2xl font-extrabold text-slate-800 mt-1">0</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">החשבונות שנתת להם הכי הרבה לייקים</h3>
+            <div class="relative h-72">
+              <canvas id="chartTopLiked"></canvas>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">התפלגות פעילות</h3>
+            <div class="relative h-72">
+              <canvas id="chartActivityMix"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 sm:px-6 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-sm font-bold text-slate-800">פוסטים ורילסים ששמרת</h3>
+            <div class="relative w-full sm:w-64">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+              <input id="savedSearch" type="text" placeholder="סנן לפי יוצר..." class="w-full pr-9 pl-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500" />
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-[380px] overflow-y-auto">
+            <table class="w-full text-right border-collapse">
+              <thead class="bg-slate-50 sticky top-0 z-10 text-xs font-bold text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th class="py-3 px-4 sm:px-6">יוצר</th>
+                  <th class="py-3 px-4">תאריך שמירה</th>
+                  <th class="py-3 px-4 sm:px-6 text-left">קישור</th>
+                </tr>
+              </thead>
+              <tbody id="savedTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="savedEmptyState" class="hidden p-10 text-center text-sm text-slate-500">
+            לא נמצאו פוסטים שמורים בקובץ.
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
+    כל העיבוד מתבצע בדפדפן שלך בלבד. שום מידע לא נשלח לשרת חיצוני.
+  </footer>
+
+  <script>
+    const SNAPSHOT_KEY = 'ig_local_insights_snapshot_v1';
+
+    const state = {
+      sourceName: '',
+      followers: [],
+      following: [],
+      pending: [],
+      unfollowed: [],
+      closeFriends: [],
+      blocked: [],
+      notFollowingBack: [],
+      fans: [],
+      mutuals: [],
+      threads: [],
+      hourBuckets: new Array(24).fill(0),
+      totalMessages: 0,
+      totalSentByMe: 0,
+      likes: [],
+      commentsCount: 0,
+      saved: [],
+      searchesCount: 0,
+      activeTab: 'followers',
+      activeSublist: 'notFollowingBack',
+      followerSearch: '',
+      followerSort: 'newest',
+      chatSearch: '',
+      savedSearch: '',
+      charts: {
+        topChats: null,
+        messageHours: null,
+        topLiked: null,
+        activityMix: null
+      }
+    };
+
+    function fixMetaEncoding(str) {
+      if (typeof str !== 'string') return '';
+      try {
+        let hasHighLatin1 = false;
+        const bytes = new Uint8Array(str.length);
+        for (let i = 0; i < str.length; i++) {
+          const code = str.charCodeAt(i);
+          if (code > 255) return str;
+          if (code >= 128) hasHighLatin1 = true;
+          bytes[i] = code;
+        }
+        if (!hasHighLatin1) return str;
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        return str;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDate(tsSeconds) {
+      if (!tsSeconds || isNaN(tsSeconds)) return '—';
+      const ms = tsSeconds > 1e12 ? tsSeconds : tsSeconds * 1000;
+      const d = new Date(ms);
+      if (isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString('he-IL', { year: 'numeric', month: '2-digit', day: '2-digit' });
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-slate-950'
+      };
+      const el = document.createElement('div');
+      el.className = `px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold transition-all ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    function setProgress(pct, text) {
+      const box = document.getElementById('loadingBox');
+      box.classList.remove('hidden');
+      document.getElementById('loadingBar').style.width = `${pct}%`;
+      document.getElementById('loadingPct').textContent = `${Math.round(pct)}%`;
+      if (text) document.getElementById('loadingText').textContent = text;
+    }
+
+    function hideProgress() {
+      document.getElementById('loadingBox').classList.add('hidden');
+    }
+
+    function extractEntriesFromIgJson(data) {
+      let arr = [];
+      if (Array.isArray(data)) {
+        arr = data;
+      } else if (data && typeof data === 'object') {
+        for (const key of Object.keys(data)) {
+          if (Array.isArray(data[key])) {
+            arr = arr.concat(data[key]);
+          }
+        }
+      }
+
+      const items = [];
+      for (const entry of arr) {
+        if (!entry || typeof entry !== 'object') continue;
+        if (Array.isArray(entry.string_list_data) && entry.string_list_data.length > 0) {
+          const s = entry.string_list_data[0];
+          const username = fixMetaEncoding(s.value || entry.title || '').trim();
+          if (username) {
+            items.push({
+              username: username.replace(/^@/, ''),
+              timestamp: Number(s.timestamp) || 0,
+              href: s.href || `https://www.instagram.com/${encodeURIComponent(username.replace(/^@/, ''))}/`
+            });
+          }
+        } else if (entry.title) {
+          const username = fixMetaEncoding(entry.title).trim();
+          let ts = 0;
+          let href = `https://www.instagram.com/${encodeURIComponent(username.replace(/^@/, ''))}/`;
+          if (entry.string_map_data) {
+            const firstVal = Object.values(entry.string_map_data)[0];
+            if (firstVal) {
+              ts = Number(firstVal.timestamp) || 0;
+              if (firstVal.href) href = firstVal.href;
+            }
+          }
+          if (username) {
+            items.push({ username: username.replace(/^@/, ''), timestamp: ts, href });
+          }
+        }
+      }
+      return items;
+    }
+
+    function extractActivityItems(data) {
+      let arr = [];
+      if (Array.isArray(data)) {
+        arr = data;
+      } else if (data && typeof data === 'object') {
+        for (const key of Object.keys(data)) {
+          if (Array.isArray(data[key])) arr = arr.concat(data[key]);
+        }
+      }
+      const items = [];
+      for (const entry of arr) {
+        if (!entry || typeof entry !== 'object') continue;
+        const title = fixMetaEncoding(entry.title || '').trim();
+        let timestamp = 0;
+        let href = '';
+        if (Array.isArray(entry.string_list_data) && entry.string_list_data.length > 0) {
+          timestamp = Number(entry.string_list_data[0].timestamp) || 0;
+          href = entry.string_list_data[0].href || '';
+        } else if (entry.string_map_data && typeof entry.string_map_data === 'object') {
+          for (const v of Object.values(entry.string_map_data)) {
+            if (v && v.timestamp) timestamp = Number(v.timestamp) || timestamp;
+            if (v && v.href) href = v.href;
+          }
+        }
+        items.push({ title: title || 'ללא שם', timestamp, href });
+      }
+      return items;
+    }
+
+    function dedupeByUsername(list) {
+      const map = new Map();
+      for (const item of list) {
+        const key = item.username.toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, item);
+        } else {
+          const existing = map.get(key);
+          if ((item.timestamp || 0) > (existing.timestamp || 0)) {
+            map.set(key, item);
+          }
+        }
+      }
+      return Array.from(map.values());
+    }
+
+    function computeFollowDiffs() {
+      const followersSet = new Set(state.followers.map(u => u.username.toLowerCase()));
+      const followingSet = new Set(state.following.map(u => u.username.toLowerCase()));
+
+      state.notFollowingBack = state.following.filter(u => !followersSet.has(u.username.toLowerCase()));
+      state.fans = state.followers.filter(u => !followingSet.has(u.username.toLowerCase()));
+      state.mutuals = state.following.filter(u => followersSet.has(u.username.toLowerCase()));
+    }
+
+    function resetStateData(sourceName) {
+      state.sourceName = sourceName;
+      state.followers = [];
+      state.following = [];
+      state.pending = [];
+      state.unfollowed = [];
+      state.closeFriends = [];
+      state.blocked = [];
+      state.notFollowingBack = [];
+      state.fans = [];
+      state.mutuals = [];
+      state.threads = [];
+      state.hourBuckets = new Array(24).fill(0);
+      state.totalMessages = 0;
+      state.totalSentByMe = 0;
+      state.likes = [];
+      state.commentsCount = 0;
+      state.saved = [];
+      state.searchesCount = 0;
+    }
+
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      const zipFile = files.find(f => f.name.toLowerCase().endsWith('.zip'));
+      if (zipFile) {
+        await processZipFile(zipFile);
+      } else {
+        await processLooseJsonFiles(files);
+      }
+    }
+
+    async function processZipFile(file) {
+      try {
+        setProgress(10, `טוען את ${file.name}...`);
+        resetStateData(file.name);
+
+        const zip = await JSZip.loadAsync(file);
+        const entries = Object.values(zip.files).filter(f => !f.dir && !f.name.startsWith('__MACOSX'));
+
+        const hasFollowersJson = entries.some(f => /followers(_\d+)?\.json$/i.test(f.name) && !/threads/i.test(f.name));
+        const hasFollowersHtml = entries.some(f => /followers(_\d+)?\.html$/i.test(f.name) && !/threads/i.test(f.name));
+
+        if (!hasFollowersJson && hasFollowersHtml) {
+          hideProgress();
+          showToast('נראה שייצאת בפורמט HTML במקום JSON. יש לבקש ייצוא מחדש בפורמט JSON.', 'warning');
+          return;
+        }
+
+        const jsonEntries = entries.filter(f => {
+          const lower = f.name.toLowerCase();
+          if (!lower.endsWith('.json')) return false;
+          if (lower.includes('/threads/') || lower.startsWith('threads/')) return false;
+          return true;
+        });
+
+        const threadMap = new Map();
+        let accountOwnerName = '';
+
+        const personalInfoEntry = jsonEntries.find(f => /personal_information\.json$/i.test(f.name));
+        if (personalInfoEntry) {
+          try {
+            const pJson = JSON.parse(await personalInfoEntry.async('string'));
+            const prof = pJson?.profile_user?.[0]?.string_map_data;
+            if (prof) {
+              accountOwnerName = fixMetaEncoding(prof['Name']?.value || prof['Username']?.value || '').trim();
+            }
+          } catch {}
+        }
+
+        const total = jsonEntries.length || 1;
+        for (let i = 0; i < jsonEntries.length; i++) {
+          const entry = jsonEntries[i];
+          const path = entry.name.toLowerCase();
+          if (i % 10 === 0) {
+            setProgress(15 + (i / total) * 80, `מנתח קובץ ${i + 1} מתוך ${total}...`);
+          }
+
+          let json;
+          try {
+            const raw = await entry.async('string');
+            json = JSON.parse(raw);
+          } catch {
+            continue;
+          }
+
+          if (/followers(_\d+)?\.json$/i.test(path)) {
+            state.followers.push(...extractEntriesFromIgJson(json));
+          } else if (/following\.json$/i.test(path)) {
+            state.following.push(...extractEntriesFromIgJson(json));
+          } else if (/pending_follow_requests\.json$/i.test(path)) {
+            state.pending.push(...extractEntriesFromIgJson(json));
+          } else if (/recently_unfollowed_profiles\.json$/i.test(path)) {
+            state.unfollowed.push(...extractEntriesFromIgJson(json));
+          } else if (/close_friends\.json$/i.test(path)) {
+            state.closeFriends.push(...extractEntriesFromIgJson(json));
+          } else if (/blocked_profiles\.json$/i.test(path)) {
+            state.blocked.push(...extractEntriesFromIgJson(json));
+          } else if (/liked_posts\.json$/i.test(path)) {
+            state.likes.push(...extractActivityItems(json));
+          } else if (/saved_posts\.json$/i.test(path)) {
+            state.saved.push(...extractActivityItems(json));
+          } else if (/(post_comments|reels_comments).*\.json$/i.test(path)) {
+            const arr = Array.isArray(json) ? json : Object.values(json).find(Array.isArray) || [];
+            state.commentsCount += arr.length;
+          } else if (/searches.*\.json$/i.test(path)) {
+            const arr = Array.isArray(json) ? json : Object.values(json).find(Array.isArray) || [];
+            state.searchesCount += arr.length;
+          } else if (/\/messages\/(inbox|message_requests)\/.+\/message_\d+\.json$/i.test(path)) {
+            const folderKey = entry.name.replace(/\/message_\d+\.json$/i, '');
+            const title = fixMetaEncoding(json.title || folderKey.split('/').pop() || 'שיחה');
+            const msgs = Array.isArray(json.messages) ? json.messages : [];
+            if (!threadMap.has(folderKey)) {
+              threadMap.set(folderKey, {
+                title,
+                total: 0,
+                sentByMe: 0,
+                lastTs: 0,
+                senderCounts: {}
+              });
+            }
+            const t = threadMap.get(folderKey);
+            for (const m of msgs) {
+              t.total++;
+              state.totalMessages++;
+              const sender = fixMetaEncoding(m.sender_name || '');
+              if (sender) {
+                t.senderCounts[sender] = (t.senderCounts[sender] || 0) + 1;
+              }
+              if (accountOwnerName && sender.toLowerCase() === accountOwnerName.toLowerCase()) {
+                t.sentByMe++;
+                state.totalSentByMe++;
+              }
+              const tsMs = Number(m.timestamp_ms) || 0;
+              if (tsMs > t.lastTs) t.lastTs = tsMs;
+              if (tsMs > 0) {
+                const hr = new Date(tsMs).getHours();
+                state.hourBuckets[hr]++;
+              }
+            }
+          }
+        }
+
+        if (!accountOwnerName && threadMap.size > 0) {
+          const globalSenderThreads = new Map();
+          for (const t of threadMap.values()) {
+            for (const s of Object.keys(t.senderCounts)) {
+              globalSenderThreads.set(s, (globalSenderThreads.get(s) || 0) + 1);
+            }
+          }
+          let bestSender = '';
+          let bestCount = 0;
+          for (const [s, cnt] of globalSenderThreads.entries()) {
+            if (cnt > bestCount) { bestCount = cnt; bestSender = s; }
+          }
+          if (bestSender && bestCount >= 2) {
+            state.totalSentByMe = 0;
+            for (const t of threadMap.values()) {
+              t.sentByMe = t.senderCounts[bestSender] || 0;
+              state.totalSentByMe += t.sentByMe;
+            }
+          }
+        }
+
+        state.followers = dedupeByUsername(state.followers);
+        state.following = dedupeByUsername(state.following);
+        state.pending = dedupeByUsername(state.pending);
+        state.unfollowed = dedupeByUsername(state.unfollowed);
+        state.closeFriends = dedupeByUsername(state.closeFriends);
+        state.blocked = dedupeByUsername(state.blocked);
+
+        state.threads = Array.from(threadMap.values())
+          .sort((a, b) => b.total - a.total)
+          .map(t => ({
+            ...t,
+            lastDateStr: t.lastTs ? formatDate(t.lastTs) : '—'
+          }));
+
+        computeFollowDiffs();
+        setProgress(100, 'הניתוח הושלם!');
+        setTimeout(() => {
+          hideProgress();
+          openDashboard();
+          showToast('הקובץ נטען ונותח בהצלחה!', 'success');
+        }, 250);
+      } catch (err) {
+        console.error(err);
+        hideProgress();
+        showToast('אירעה שגיאה בקריאת קובץ ה-ZIP. ודא שזהו ארכיון תקין.', 'error');
+      }
+    }
+
+    async function processLooseJsonFiles(files) {
+      resetStateData(`${files.length} קבצי JSON`);
+      for (const f of files) {
+        if (!f.name.toLowerCase().endsWith('.json')) continue;
+        try {
+          const text = await f.text();
+          const json = JSON.parse(text);
+          const name = f.name.toLowerCase();
+          if (name.includes('follower') && !name.includes('following')) {
+            state.followers.push(...extractEntriesFromIgJson(json));
+          } else if (name.includes('following')) {
+            state.following.push(...extractEntriesFromIgJson(json));
+          } else if (name.includes('pending')) {
+            state.pending.push(...extractEntriesFromIgJson(json));
+          } else if (name.includes('unfollowed')) {
+            state.unfollowed.push(...extractEntriesFromIgJson(json));
+          } else if (name.includes('liked_posts')) {
+            state.likes.push(...extractActivityItems(json));
+          } else if (name.includes('saved_posts')) {
+            state.saved.push(...extractActivityItems(json));
+          }
+        } catch {}
+      }
+      state.followers = dedupeByUsername(state.followers);
+      state.following = dedupeByUsername(state.following);
+      computeFollowDiffs();
+      openDashboard();
+      showToast('קבצי ה-JSON נטענו בהצלחה!', 'success');
+    }
+
+    function loadDemoData() {
+      resetStateData('נתוני דוגמה (Demo)');
+      const now = Math.floor(Date.now() / 1000);
+      const day = 86400;
+
+      const mutualNames = ['noa_levi', 'amit.cohen', 'daniel_k', 'shira.design', 'omer_travel', 'maya.fit', 'gal_photo', 'tomer_dev', 'yael_art', 'ido.music', 'rotem_b', 'liam.s'];
+      const notFollowingNames = ['cristiano', 'nike', 'natgeo', 'tech_israel', 'telaviv_foodies', 'design_daily', 'startup_il', 'minimal.ui'];
+      const fanNames = ['fan_account_12', 'coffee_lovers_tlv', 'pixel_studio', 'elad_99', 'roni.yoga'];
+
+      mutualNames.forEach((u, idx) => {
+        state.followers.push({ username: u, timestamp: now - (idx + 5) * day * 8, href: `https://www.instagram.com/${u}/` });
+        state.following.push({ username: u, timestamp: now - (idx + 6) * day * 8, href: `https://www.instagram.com/${u}/` });
+      });
+      notFollowingNames.forEach((u, idx) => {
+        state.following.push({ username: u, timestamp: now - (idx + 2) * day * 15, href: `https://www.instagram.com/${u}/` });
+      });
+      fanNames.forEach((u, idx) => {
+        state.followers.push({ username: u, timestamp: now - (idx + 1) * day * 10, href: `https://www.instagram.com/${u}/` });
+      });
+
+      state.pending = [
+        { username: 'private_chef_il', timestamp: now - 12 * day, href: 'https://www.instagram.com/private_chef_il/' },
+        { username: 'vintage_finds_tlv', timestamp: now - 40 * day, href: 'https://www.instagram.com/vintage_finds_tlv/' }
+      ];
+      state.unfollowed = [
+        { username: 'old_promo_page', timestamp: now - 5 * day, href: 'https://www.instagram.com/old_promo_page/' }
+      ];
+      state.closeFriends = [
+        { username: 'noa_levi', timestamp: now - 100 * day, href: 'https://www.instagram.com/noa_levi/' },
+        { username: 'amit.cohen', timestamp: now - 90 * day, href: 'https://www.instagram.com/amit.cohen/' },
+        { username: 'shira.design', timestamp: now - 85 * day, href: 'https://www.instagram.com/shira.design/' }
+      ];
+      state.blocked = [
+        { username: 'spam_bot_404', timestamp: now - 200 * day, href: 'https://www.instagram.com/spam_bot_404/' }
+      ];
+
+      computeFollowDiffs();
+
+      state.threads = [
+        { title: 'נועה לוי', total: 1420, sentByMe: 690, lastTs: Date.now() - 3600000 * 3 },
+        { title: 'עמית כהן', total: 980, sentByMe: 510, lastTs: Date.now() - 3600000 * 14 },
+        { title: 'קבוצת הטיול לצפון', total: 765, sentByMe: 210, lastTs: Date.now() - 86400000 * 2 },
+        { title: 'שירה דיזיין', total: 430, sentByMe: 225, lastTs: Date.now() - 86400000 * 5 },
+        { title: 'דניאל ק.', total: 310, sentByMe: 140, lastTs: Date.now() - 86400000 * 9 },
+        { title: 'תומר דב', total: 195, sentByMe: 105, lastTs: Date.now() - 86400000 * 18 },
+        { title: 'מאיה פיט', total: 140, sentByMe: 60, lastTs: Date.now() - 86400000 * 25 }
+      ].map(t => ({ ...t, lastDateStr: formatDate(t.lastTs) }));
+
+      state.totalMessages = state.threads.reduce((acc, t) => acc + t.total, 0);
+      state.totalSentByMe = state.threads.reduce((acc, t) => acc + t.sentByMe, 0);
+      state.hourBuckets = [35, 18, 8, 4, 2, 5, 12, 40, 95, 150, 190, 220, 250, 230, 210, 240, 280, 310, 340, 390, 420, 380, 290, 140];
+
+      const creators = ['design_daily', 'telaviv_foodies', 'noa_levi', 'gal_photo', 'tech_israel', 'natgeo', 'minimal.ui'];
+      for (let i = 0; i < 64; i++) {
+        const c = creators[i % creators.length];
+        state.likes.push({ title: c, timestamp: now - i * day, href: `https://www.instagram.com/${c}/` });
+      }
+      state.saved = [
+        { title: 'telaviv_foodies', timestamp: now - 3 * day, href: 'https://www.instagram.com/' },
+        { title: 'minimal.ui', timestamp: now - 7 * day, href: 'https://www.instagram.com/' },
+        { title: 'design_daily', timestamp: now - 11 * day, href: 'https://www.instagram.com/' },
+        { title: 'tech_israel', timestamp: now - 19 * day, href: 'https://www.instagram.com/' },
+        { title: 'gal_photo', timestamp: now - 25 * day, href: 'https://www.instagram.com/' }
+      ];
+      state.commentsCount = 48;
+      state.searchesCount = 112;
+
+      openDashboard();
+      showToast('נתוני דוגמה נטענו — ניתן לנסות חיפוש, סינון וייצוא CSV', 'info');
+    }
+
+    function saveSnapshot() {
+      try {
+        const payload = {
+          savedAt: Date.now(),
+          followers: state.followers.map(u => u.username.toLowerCase()),
+          following: state.following.map(u => u.username.toLowerCase())
+        };
+        localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(payload));
+        showToast('תמונת המצב נשמרה בדפדפן להשוואה עתידית!', 'success');
+        renderSnapshotDiff();
+      } catch {
+        showToast('לא ניתן לשמור בזיכרון המקומי בדפדפן זה.', 'warning');
+      }
+    }
+
+    function clearSnapshot() {
+      try {
+        localStorage.removeItem(SNAPSHOT_KEY);
+        document.getElementById('diffBanner').classList.add('hidden');
+        document.getElementById('btnClearSnapshot').classList.add('hidden');
+        showToast('תמונת המצב השמורה נמחקה.', 'info');
+      } catch {}
+    }
+
+    function renderSnapshotDiff() {
+      const banner = document.getElementById('diffBanner');
+      const clearBtn = document.getElementById('btnClearSnapshot');
+      try {
+        const raw = localStorage.getItem(SNAPSHOT_KEY);
+        if (!raw) {
+          banner.classList.add('hidden');
+          clearBtn.classList.add('hidden');
+          return;
+        }
+        const prev = JSON.parse(raw);
+        clearBtn.classList.remove('hidden');
+
+        const prevSet = new Set(prev.followers || []);
+        const currSet = new Set(state.followers.map(u => u.username.toLowerCase()));
+
+        const lost = (prev.followers || []).filter(u => !currSet.has(u));
+        const gained = state.followers.map(u => u.username).filter(u => !prevSet.has(u.toLowerCase()));
+
+        document.getElementById('diffBannerDate').textContent = `נשמר ב-${formatDate(prev.savedAt)}`;
+        document.getElementById('diffLostCount').textContent = lost.length;
+        document.getElementById('diffGainedCount').textContent = gained.length;
+
+        const renderPills = (arr, emptyMsg) => {
+          if (!arr.length) return `<span class="text-slate-400">${emptyMsg}</span>`;
+          return arr.slice(0, 20).map(u =>
+            `<a href="https://www.instagram.com/${encodeURIComponent(u)}/" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 font-mono text-xs">@${escapeHtml(u)}</a>`
+          ).join('') + (arr.length > 20 ? `<span class="text-xs text-slate-500">ועוד ${arr.length - 20}...</span>` : '');
+        };
+
+        document.getElementById('diffLostList').innerHTML = renderPills(lost, 'אף אחד לא הפסיק לעקוב');
+        document.getElementById('diffGainedList').innerHTML = renderPills(gained, 'אין עוקבים חדשים');
+        banner.classList.remove('hidden');
+      } catch {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function openDashboard() {
+      document.getElementById('uploadSection').classList.add('hidden');
+      document.getElementById('dashboardSection').classList.remove('hidden');
+      document.getElementById('dataSourceLabel').textContent = state.sourceName;
+      document.getElementById('loadedSummaryText').textContent =
+        `${state.followers.length.toLocaleString()} עוקבים · ${state.following.length.toLocaleString()} נעקבים · ${state.totalMessages.toLocaleString()} הודעות`;
+
+      renderFollowersTab();
+      renderMessagesTab();
+      renderActivityTab();
+      renderSnapshotDiff();
+      lucide.createIcons();
+    }
+
+    function getActiveFollowerList() {
+      const map = {
+        notFollowingBack: state.notFollowingBack,
+        fans: state.fans,
+        mutuals: state.mutuals,
+        pending: state.pending,
+        unfollowed: state.unfollowed,
+        closeFriends: state.closeFriends,
+        blocked: state.blocked
+      };
+      let list = [...(map[state.activeSublist] || [])];
+      const q = state.followerSearch.trim().toLowerCase();
+      if (q) {
+        list = list.filter(u => u.username.toLowerCase().includes(q));
+      }
+      if (state.followerSort === 'newest') {
+        list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      } else if (state.followerSort === 'oldest') {
+        list.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+      } else if (state.followerSort === 'az') {
+        list.sort((a, b) => a.username.localeCompare(b.username));
+      } else if (state.followerSort === 'za') {
+        list.sort((a, b) => b.username.localeCompare(a.username));
+      }
+      return list;
+    }
+
+    function renderFollowersTab() {
+      document.getElementById('kpiFollowers').textContent = state.followers.length.toLocaleString();
+      document.getElementById('kpiFollowing').textContent = state.following.length.toLocaleString();
+      document.getElementById('kpiNotFollowingBack').textContent = state.notFollowingBack.length.toLocaleString();
+      document.getElementById('kpiFans').textContent = state.fans.length.toLocaleString();
+      document.getElementById('kpiMutuals').textContent = state.mutuals.length.toLocaleString();
+
+      document.getElementById('badgeNotFollowingBack').textContent = state.notFollowingBack.length;
+      document.getElementById('badgeFans').textContent = state.fans.length;
+      document.getElementById('badgeMutuals').textContent = state.mutuals.length;
+      document.getElementById('badgePending').textContent = state.pending.length;
+      document.getElementById('badgeUnfollowed').textContent = state.unfollowed.length;
+      document.getElementById('badgeCloseFriends').textContent = state.closeFriends.length;
+      document.getElementById('badgeBlocked').textContent = state.blocked.length;
+
+      const list = getActiveFollowerList();
+      const tbody = document.getElementById('followersTableBody');
+      const empty = document.getElementById('followersEmptyState');
+
+      if (!list.length) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      const displayList = list.slice(0, 500);
+      tbody.innerHTML = displayList.map((u, idx) => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-3 px-4 sm:px-6 text-xs text-slate-400 font-mono">${idx + 1}</td>
+          <td class="py-3 px-4 font-semibold text-slate-900 font-mono" dir="ltr">@${escapeHtml(u.username)}</td>
+          <td class="py-3 px-4 text-xs text-slate-500">${formatDate(u.timestamp)}</td>
+          <td class="py-3 px-4 sm:px-6 text-left">
+            <a href="${escapeHtml(u.href)}" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-pink-700 bg-pink-50 hover:bg-pink-100 transition">
+              <span>פתח פרופיל</span>
+              <i data-lucide="external-link" class="w-3 h-3"></i>
+            </a>
+          </td>
+        </tr>
+      `).join('');
+
+      if (list.length > 500) {
+        tbody.innerHTML += `
+          <tr>
+            <td colspan="4" class="py-3 px-6 text-center text-xs text-slate-500 bg-slate-50">
+              מוצגות 500 התוצאות הראשונות מתוך ${list.length.toLocaleString()} (השתמש בחיפוש או בייצוא CSV לכל הרשימה).
+            </td>
+          </tr>`;
+      }
+      lucide.createIcons();
+    }
+
+    function renderMessagesTab() {
+      document.getElementById('kpiThreads').textContent = state.threads.length.toLocaleString();
+      document.getElementById('kpiTotalMessages').textContent = state.totalMessages.toLocaleString();
+      const pct = state.totalMessages > 0 ? Math.round((state.totalSentByMe / state.totalMessages) * 100) : 0;
+      document.getElementById('kpiSentByMe').textContent = `${state.totalSentByMe.toLocaleString()} (${pct}%)`;
+      document.getElementById('kpiTopChat').textContent = state.threads[0]?.title || '—';
+
+      if (state.charts.topChats) state.charts.topChats.destroy();
+      const top10 = state.threads.slice(0, 10);
+      state.charts.topChats = new Chart(document.getElementById('chartTopChats'), {
+        type: 'bar',
+        data: {
+          labels: top10.map(t => t.title),
+          datasets: [{
+            label: 'הודעות',
+            data: top10.map(t => t.total),
+            backgroundColor: '#e1306c',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true } }
+        }
+      });
+
+      if (state.charts.messageHours) state.charts.messageHours.destroy();
+      state.charts.messageHours = new Chart(document.getElementById('chartMessageHours'), {
+        type: 'bar',
+        data: {
+          labels: Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`),
+          datasets: [{
+            label: 'הודעות לפי שעה',
+            data: state.hourBuckets,
+            backgroundColor: '#833ab4',
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+
+      renderChatsTable();
+    }
+
+    function renderChatsTable() {
+      const q = state.chatSearch.trim().toLowerCase();
+      const filtered = q ? state.threads.filter(t => t.title.toLowerCase().includes(q)) : state.threads;
+      const tbody = document.getElementById('chatsTableBody');
+      const empty = document.getElementById('chatsEmptyState');
+
+      if (!filtered.length) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      tbody.innerHTML = filtered.slice(0, 200).map(t => {
+        const p = t.total > 0 ? Math.round((t.sentByMe / t.total) * 100) : 0;
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 sm:px-6 font-semibold text-slate-900">${escapeHtml(t.title)}</td>
+            <td class="py-3 px-4 font-mono text-slate-700">${t.total.toLocaleString()}</td>
+            <td class="py-3 px-4 text-xs text-slate-600">${t.sentByMe.toLocaleString()} (${p}%)</td>
+            <td class="py-3 px-4 sm:px-6 text-xs text-slate-500">${t.lastDateStr}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    function renderActivityTab() {
+      document.getElementById('kpiLikes').textContent = state.likes.length.toLocaleString();
+      document.getElementById('kpiSaved').textContent = state.saved.length.toLocaleString();
+      document.getElementById('kpiComments').textContent = state.commentsCount.toLocaleString();
+      document.getElementById('kpiSearches').textContent = state.searchesCount.toLocaleString();
+
+      const counts = new Map();
+      for (const l of state.likes) {
+        if (!l.title || l.title === 'ללא שם') continue;
+        counts.set(l.title, (counts.get(l.title) || 0) + 1);
+      }
+      const topLiked = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+      if (state.charts.topLiked) state.charts.topLiked.destroy();
+      state.charts.topLiked = new Chart(document.getElementById('chartTopLiked'), {
+        type: 'bar',
+        data: {
+          labels: topLiked.map(x => '@' + x[0]),
+          datasets: [{
+            label: 'לייקים',
+            data: topLiked.map(x => x[1]),
+            backgroundColor: '#f77737',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+
+      if (state.charts.activityMix) state.charts.activityMix.destroy();
+      state.charts.activityMix = new Chart(document.getElementById('chartActivityMix'), {
+        type: 'doughnut',
+        data: {
+          labels: ['לייקים', 'שמירות', 'תגובות', 'חיפושים'],
+          datasets: [{
+            data: [state.likes.length, state.saved.length, state.commentsCount, state.searchesCount],
+            backgroundColor: ['#e1306c', '#f59e0b', '#6366f1', '#64748b']
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+
+      renderSavedTable();
+    }
+
+    function renderSavedTable() {
+      const q = state.savedSearch.trim().toLowerCase();
+      const filtered = q ? state.saved.filter(s => s.title.toLowerCase().includes(q)) : state.saved;
+      const tbody = document.getElementById('savedTableBody');
+      const empty = document.getElementById('savedEmptyState');
+
+      if (!filtered.length) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      tbody.innerHTML = filtered.slice(0, 200).map(s => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-3 px-4 sm:px-6 font-semibold text-slate-900 font-mono" dir="ltr">@${escapeHtml(s.title)}</td>
+          <td class="py-3 px-4 text-xs text-slate-500">${formatDate(s.timestamp)}</td>
+          <td class="py-3 px-4 sm:px-6 text-left">
+            ${s.href ? `<a href="${escapeHtml(s.href)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 transition"><span>פתח פוסט</span><i data-lucide="external-link" class="w-3 h-3"></i></a>` : '—'}
+          </td>
+        </tr>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function exportActiveListCsv() {
+      const list = getActiveFollowerList();
+      if (!list.length) {
+        showToast('אין נתונים לייצוא ברשימה הנוכחית.', 'warning');
+        return;
+      }
+      const header = ['username', 'date', 'profile_url'];
+      const rows = list.map(u => [
+        `"${u.username.replace(/"/g, '""')}"`,
+        `"${formatDate(u.timestamp)}"`,
+        `"${(u.href || '').replace(/"/g, '""')}"`
+      ].join(','));
+      const csvContent = '\uFEFF' + [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `instagram_${state.activeSublist}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('קובץ ה-CSV הורד בהצלחה!', 'success');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+
+      document.getElementById('toggleGuideBtn').addEventListener('click', () => {
+        document.getElementById('guideContent').classList.toggle('hidden');
+        document.getElementById('guideChevron').classList.toggle('rotate-180');
+      });
+
+      document.getElementById('fileInputMain').addEventListener('change', e => handleFiles(e.target.files));
+      document.getElementById('fileInputTop').addEventListener('change', e => handleFiles(e.target.files));
+
+      const dropZone = document.getElementById('dropZone');
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropZone.addEventListener(evt, e => {
+          e.preventDefault();
+          dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dropZone.addEventListener(evt, e => {
+          e.preventDefault();
+          dropZone.classList.remove('drop-active');
+        });
+      });
+      dropZone.addEventListener('drop', e => {
+        if (e.dataTransfer?.files?.length) {
+          handleFiles(e.dataTransfer.files);
+        }
+      });
+
+      document.getElementById('btnDemo').addEventListener('click', loadDemoData);
+      document.getElementById('btnDemoHero').addEventListener('click', loadDemoData);
+
+      document.getElementById('btnSaveSnapshot').addEventListener('click', saveSnapshot);
+      document.getElementById('btnClearSnapshot').addEventListener('click', clearSnapshot);
+
+      document.getElementById('btnResetView').addEventListener('click', () => {
+        document.getElementById('dashboardSection').classList.add('hidden');
+        document.getElementById('uploadSection').classList.remove('hidden');
+      });
+
+      document.querySelectorAll('.main-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.main-tab').forEach(b => {
+            const active = b.dataset.tab === target;
+            b.className = active
+              ? 'main-tab px-4 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition flex items-center gap-2 bg-slate-900 text-white shadow-sm'
+              : 'main-tab px-4 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition flex items-center gap-2 bg-white text-slate-600 border border-slate-200 hover:bg-slate-50';
+          });
+          document.querySelectorAll('.tab-panel').forEach(panel => {
+            panel.classList.toggle('hidden', panel.id !== `tab-${target}`);
+          });
+        });
+      });
+
+      document.querySelectorAll('.sublist-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeSublist = btn.dataset.sublist;
+          document.querySelectorAll('.sublist-btn').forEach(b => {
+            const active = b.dataset.sublist === state.activeSublist;
+            b.className = active
+              ? 'sublist-btn px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-pink-600 text-pink-700 whitespace-nowrap'
+              : 'sublist-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap';
+          });
+          renderFollowersTab();
+        });
+      });
+
+      document.getElementById('followerSearch').addEventListener('input', e => {
+        state.followerSearch = e.target.value;
+        renderFollowersTab();
+      });
+      document.getElementById('followerSort').addEventListener('change', e => {
+        state.followerSort = e.target.value;
+        renderFollowersTab();
+      });
+      document.getElementById('chatSearch').addEventListener('input', e => {
+        state.chatSearch = e.target.value;
+        renderChatsTable();
+      });
+      document.getElementById('savedSearch').addEventListener('input', e => {
+        state.savedSearch = e.target.value;
+        renderSavedTable();
+      });
+
+      document.getElementById('btnExportCsv').addEventListener('click', exportActiveListCsv);
+    });
+  </script>
+</body>
+</html>
